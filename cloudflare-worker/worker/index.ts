@@ -20,6 +20,8 @@ import {
 import {
   providerMatrix, elevenTts, elevenVoices, civitaiSearch, runpodGpus, vertexGenerate,
 } from "./providers";
+import { paymentsStatus, cryptoQuote, authorizeNetCharge } from "./payments";
+import { providersStatus, startVerification, verificationWebhook } from "./verify";
 import { runOsintScan } from "./osint";
 import { verifyAgeToken } from "./age";
 import { dispatchGpuTask } from "./gpu";
@@ -77,6 +79,16 @@ export interface Env {
   RUNPOD_API_ATX_XOXO_2?: string;
   RUNPOD_API_META_XOXO?: string;
   GOOGLE_PROJECT_NAME_VORTEX_GEMINI?: string;
+  // Payments (test/demo)
+  AUTHORIZENET_API_LOGIN?: string;
+  AUTHORIZENET_TRANSACTION_KEY?: string;
+  CRYPTO_ATOM_ADDRESS?: string;
+  CRYPTO_DOT_ADDRESS?: string;
+  // Real identity verification providers (env-gated stubs)
+  PERSONA_API_KEY?: string;
+  VERIFF_API_KEY?: string;
+  YOTI_API_KEY?: string;
+  ONDATO_API_KEY?: string;
 }
 
 const corsHeaders = {
@@ -412,6 +424,64 @@ export default {
       if (path === "/api/providers/vast" && method === "GET") {
         // Documented blocked: no VAST_API secret configured yet.
         return jsonResponse({ ok: false, blocked: "VAST_API secret not configured", required: "Vast.ai API key" }, 503);
+      }
+
+      // 5d-ter. Payments — SFW lane (Stripe Test live link; Authorize.net gated)
+      // and NSFW lane (demo-simulated crypto wallet flow).
+      if (path === "/api/payments/status" && method === "GET") {
+        return jsonResponse({ ok: true, ...paymentsStatus(env) });
+      }
+
+      if (path === "/api/payments/crypto/quote" && method === "POST") {
+        try {
+          const { amount_usd, currency } = (await request.json()) as any;
+          const cur = String(currency || "ATOM").toUpperCase() === "DOT" ? "DOT" : "ATOM";
+          const quote = cryptoQuote(Number(amount_usd), cur as "ATOM" | "DOT", env);
+          return jsonResponse({ ok: true, quote });
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message }, 400);
+        }
+      }
+
+      if (path === "/api/payments/authorize-net/charge" && method === "POST") {
+        try {
+          const payload = (await request.json()) as any;
+          const result = await authorizeNetCharge(payload, env);
+          return jsonResponse({ ok: true, result });
+        } catch (err: any) {
+          return jsonResponse({ ok: false, blocked: /BLOCKED/.test(err.message), error: err.message }, 503);
+        }
+      }
+
+      // 5d-quater. Real identity verification providers — status, session start
+      // (env-gated), and a generic webhook receiver that records results as
+      // level evidence the moment any provider key lands.
+      if (path === "/api/identity/providers" && method === "GET") {
+        return jsonResponse({ ok: true, providers: providersStatus(env) });
+      }
+
+      if (path.startsWith("/api/identity/verify/") && method === "POST" && !path.endsWith("/webhook")) {
+        try {
+          const provider = path.slice("/api/identity/verify/".length);
+          const { email } = (await request.json()) as any;
+          if (!email) return jsonResponse({ ok: false, error: "email required" }, 400);
+          const session = await startVerification(provider, String(email).toLowerCase(), env);
+          return jsonResponse({ ok: true, ...session });
+        } catch (err: any) {
+          const status = err.blocked ? 503 : 400;
+          return jsonResponse({ ok: false, error: err.message, signup: err.signup }, status);
+        }
+      }
+
+      if (path.startsWith("/api/identity/webhook/") && method === "POST") {
+        try {
+          const provider = path.slice("/api/identity/webhook/".length);
+          const body = (await request.json()) as any;
+          const result = await verificationWebhook(provider, body, env);
+          return jsonResponse({ ok: true, ...result });
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message }, 400);
+        }
       }
 
       if (path.startsWith("/api/assetid/")) {
