@@ -30,6 +30,7 @@ import { verifyAgeToken } from "./age";
 import { dispatchGpuTask } from "./gpu";
 import { renderTerminalUI } from "./ui";
 import deckHtml from "./deck.html";
+import masV6DashboardHtml from "./masv6-dashboard.html";
 
 export interface Env {
   MEDIA_LOCKER: R2Bucket;
@@ -127,6 +128,13 @@ export default {
       // 0b. Investment deck HTML (extracted verbatim from sources/gemini-code.html)
       if (path === "/deck" && method === "GET") {
         return new Response(deckHtml, {
+          headers: { "Content-Type": "text/html;charset=UTF-8", ...corsHeaders },
+        });
+      }
+
+      // 0c. MAS V6 studio dashboard — compose + approval gallery UI.
+      if ((path === "/mas/v6" || path === "/mas/v6/" || path === "/studio") && method === "GET") {
+        return new Response(masV6DashboardHtml, {
           headers: { "Content-Type": "text/html;charset=UTF-8", ...corsHeaders },
         });
       }

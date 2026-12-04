@@ -34,6 +34,15 @@ verify             registry verify page: /verify/<assetId>
 | GET | `/api/mas/v6/poster/:uid/poster.svg` | framed 1080x1440 poster with QR seal |
 | GET | `/api/mas/v6/poster/:uid/qr.svg` | standalone QR seal |
 
+## Studio dashboard
+
+`GET /mas/v6` (aliases `/mas/v6/`, `/studio`) serves a single-page studio UI:
+compose form (kind/scene/pose/output selectors, client-side photo resize,
+platform checkboxes), status-filtered output gallery with thumbnails, and
+passcode-gated Approve / Reject / Release buttons per card. The passcode is
+entered once in the header (stored in `localStorage`, never committed).
+Visually verified in Chrome 2026-12-04.
+
 ## Scenes
 
 connect (CONNECT WITH ME) · entrance (MAKE AN ENTRANCE) · exit (MAKE AN EXIT) ·

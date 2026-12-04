@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OIMO — MAS V6 Studio</title>
+<style>
+  :root {
+    --bg: #0b0b0f; --panel: #14141b; --panel2: #1b1b24; --line: #2a2a36;
+    --gold: #e8c874; --cream: #f5f0e6; --muted: #8f897c; --text: #c9c2b4;
+    --green: #7ec97e; --red: #e07a7a; --amber: #e8c874; --blue: #7ea8e0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: Arial, Helvetica, sans-serif; min-height: 100vh; }
+  a { color: var(--gold); text-decoration: none; } a:hover { text-decoration: underline; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 24px 20px 80px; }
+
+  header { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-end; justify-content: space-between;
+    border-bottom: 1px solid var(--line); padding-bottom: 18px; margin-bottom: 22px; }
+  .brand h1 { font-family: "Arial Black", Arial, sans-serif; color: var(--cream); font-size: 30px; letter-spacing: 2px; }
+  .brand h1 span { color: var(--gold); }
+  .brand p { color: var(--muted); font-size: 13px; margin-top: 4px; letter-spacing: 1px; }
+  .auth { display: flex; gap: 8px; align-items: center; }
+  .auth label { font-size: 12px; color: var(--muted); }
+  .auth input { width: 200px; }
+
+  input, select, textarea, button { font-family: inherit; font-size: 14px; }
+  input[type=text], input[type=email], input[type=password], select, textarea {
+    background: var(--panel2); border: 1px solid var(--line); color: var(--cream);
+    border-radius: 6px; padding: 9px 11px; outline: none; }
+  input:focus, select:focus, textarea:focus { border-color: var(--gold); }
+  button { cursor: pointer; border: none; border-radius: 6px; padding: 9px 16px; font-weight: 700; letter-spacing: .4px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-gold { background: var(--gold); color: #141005; }
+  .btn-ghost { background: var(--panel2); color: var(--text); border: 1px solid var(--line); }
+  .btn-green { background: #234d23; color: var(--green); border: 1px solid #3a6b3a; }
+  .btn-red { background: #4d2323; color: var(--red); border: 1px solid #6b3a3a; }
+  .btn-blue { background: #23344d; color: var(--blue); border: 1px solid #3a4f6b; }
+  button:hover:not(:disabled) { filter: brightness(1.15); }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 22px; }
+  .panel h2 { font-family: "Arial Black", Arial, sans-serif; color: var(--cream); font-size: 17px; letter-spacing: 1px; margin-bottom: 14px; }
+  .panel h2 small { color: var(--muted); font-family: Arial, sans-serif; font-weight: 400; font-size: 12px; letter-spacing: 0; margin-left: 8px; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 12px; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .row > * { flex: 1; min-width: 150px; }
+  .row > .nogrow { flex: 0 0 auto; }
+  .checkline { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0; }
+  .checkline label { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+
+  .thumb { width: 100%; aspect-ratio: 3/4; object-fit: cover; background: #000; border-radius: 8px 8px 0 0; display: block; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; }
+  .card-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 7px; flex: 1; }
+  .serial { font-weight: 800; color: var(--cream); font-size: 14px; letter-spacing: .5px; }
+  .meta { font-size: 12px; color: var(--muted); line-height: 1.55; }
+  .meta b { color: var(--text); font-weight: 600; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .badge { font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; padding: 3px 8px; border-radius: 20px; border: 1px solid var(--line); }
+  .b-pending { color: var(--amber); border-color: #5c4d22; }
+  .b-approved { color: var(--blue); border-color: #2c3f5c; }
+  .b-released { color: var(--green); border-color: #2c5c2c; }
+  .b-rejected { color: var(--red); border-color: #5c2c2c; }
+  .b-c2pa { color: var(--green); border-color: #2c5c2c; }
+  .b-noc2pa { color: var(--red); border-color: #5c2c2c; }
+  .b-kind { color: var(--cream); }
+  .actions { display: flex; gap: 7px; flex-wrap: wrap; margin-top: auto; padding-top: 10px; }
+  .actions button { padding: 6px 11px; font-size: 12px; }
+
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; align-items: center; }
+  .chip { background: var(--panel2); border: 1px solid var(--line); color: var(--muted); border-radius: 20px;
+    padding: 6px 14px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .chip.on { color: #141005; background: var(--gold); border-color: var(--gold); }
+
+  .toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: var(--panel2);
+    border: 1px solid var(--gold); color: var(--cream); padding: 12px 20px; border-radius: 8px; font-size: 14px;
+    display: none; z-index: 50; max-width: 90vw; }
+  .toast.err { border-color: var(--red); color: var(--red); }
+
+  #composeResult img { max-width: 220px; border-radius: 8px; border: 1px solid var(--line); }
+  .empty { color: var(--muted); font-size: 14px; padding: 30px; text-align: center; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--gold); border-top-color: transparent;
+    border-radius: 50%; animation: spin .7s linear infinite; vertical-align: -2px; margin-right: 7px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="brand">
+      <h1>OIMO <span>·</span> MAS V6 STUDIO</h1>
+      <p>ONE IDENTITY. MANY OUTPUTS. — compose → C2PA → approve → release → AssetID</p>
+    </div>
+    <div class="auth">
+      <label for="passcode">Release passcode</label>
+      <input type="password" id="passcode" placeholder="X-App-Password" autocomplete="off">
+    </div>
+  </header>
+
+  <!-- Compose -->
+  <section class="panel">
+    <h2>New output <small>verify once — generate many</small></h2>
+    <div class="grid">
+      <div class="field"><label>Identity email</label><input type="email" id="cIdentity" placeholder="you@example.com"></div>
+      <div class="field"><label>Display name</label><input type="text" id="cName" placeholder="optional"></div>
+      <div class="field"><label>Kind</label>
+        <select id="cKind">
+          <option value="poster">Poster (scene + pose)</option>
+          <option value="mockup">Product mockup</option>
+          <option value="howto">Yoga / how-to</option>
+        </select>
+      </div>
+      <div class="field" id="fScene"><label>Scene</label><select id="cScene"></select></div>
+      <div class="field" id="fPose"><label>Pose</label><select id="cPose"></select></div>
+      <div class="field" id="fOutput" style="display:none"><label>Output</label><select id="cOutput"></select></div>
+    </div>
+    <div class="checkline" id="cPlatforms"></div>
+    <div class="field" style="margin-top:8px"><label>Source photo (1–4, resized client-side)</label>
+      <input type="file" id="cPhotos" accept="image/*" multiple>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn-gold nogrow" id="btnCompose">Generate output</button>
+      <span class="hint" id="composeHint">60s cooldown per identity · C2PA credentials embedded at generation · every release registers an AssetID</span>
+    </div>
+    <div id="composeResult" style="margin-top:16px"></div>
+  </section>
+
+  <!-- Gallery -->
+  <section class="panel">
+    <h2>Output gallery <small id="galleryCount"></small></h2>
+    <div class="filters">
+      <button class="chip on" data-f="all">All</button>
+      <button class="chip" data-f="pending_approval">Pending approval</button>
+      <button class="chip" data-f="approved">Approved</button>
+      <button class="chip" data-f="released">Released</button>
+      <button class="chip" data-f="rejected">Rejected</button>
+      <input type="email" id="fIdentity" placeholder="Filter by identity…" style="margin-left:auto; max-width:230px">
+      <button class="btn-ghost" id="btnRefresh" style="flex:0 0 auto">Refresh</button>
+    </div>
+    <div class="grid" id="gallery"></div>
+  </section>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const state = { library: null, posters: [], filter: "all" };
+
+function toast(msg, isErr) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.className = "toast" + (isErr ? " err" : "");
+  t.style.display = "block";
+  clearTimeout(t._h);
+  t._h = setTimeout(() => t.style.display = "none", 6000);
+}
+
+$("passcode").value = localStorage.getItem("masv6_passcode") || "";
+$("passcode").addEventListener("change", () => localStorage.setItem("masv6_passcode", $("passcode").value.trim()));
+
+async function api(path, body) {
+  const res = await fetch(path, body ? {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+  } : undefined);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const err = new Error(data.error || (res.status === 429 && data.message) || ("HTTP " + res.status));
+    err.status = res.status; err.data = data;
+    throw err;
+  }
+  return data;
+}
+
+async function loadLibrary() {
+  state.library = await api("/api/mas/v6/library");
+  $("cScene").innerHTML = state.library.scenes.map(s =>
+    `<option value="${s.id}">${s.titleLine1} ${s.titleLine2} — ${s.mood}</option>`).join("");
+  $("cPose").innerHTML = state.library.poses.map(p => `<option value="${p.id}">${p.label}</option>`).join("");
+  renderOutputs();
+  renderPlatformChecks();
+}
+
+function currentOutputs() {
+  const k = $("cKind").value;
+  return state.library.outputs.filter(o => o.kind === k);
+}
+
+function renderOutputs() {
+  const outs = currentOutputs();
+  $("fOutput").style.display = outs.length ? "" : "none";
+  $("fScene").style.display = $("cKind").value === "poster" ? "" : "none";
+  $("cOutput").innerHTML = outs.map(o => `<option value="${o.id}">${o.title} — ${o.subtitle}</option>`).join("");
+  renderPlatformChecks();
+}
+
+function defaultPlatforms() {
+  if ($("cKind").value === "poster") return ["locker"];
+  const o = currentOutputs().find(x => x.id === $("cOutput").value);
+  return o ? o.defaultPlatforms : ["locker"];
+}
+
+function renderPlatformChecks() {
+  const sel = new Set(defaultPlatforms());
+  $("cPlatforms").innerHTML = state.library.platforms.map(p =>
+    `<label><input type="checkbox" value="${p.id}" ${sel.has(p.id) ? "checked" : ""}> ${p.name}</label>`).join("");
+}
+
+$("cKind").addEventListener("change", renderOutputs);
+$("cOutput").addEventListener("change", renderPlatformChecks);
+
+function fileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 1024;
+      const scale = Math.min(1, MAX / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.width * scale);
+      canvas.height = Math.round(img.height * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL("image/jpeg", 0.87));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+$("btnCompose").addEventListener("click", async () => {
+  const btn = $("btnCompose");
+  const identity = $("cIdentity").value.trim();
+  if (!identity) return toast("Identity email is required", true);
+  const files = [...$("cPhotos").files];
+  if (!files.length) return toast("Pick at least one source photo", true);
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Generating…';
+  try {
+    const images = [];
+    for (const f of files.slice(0, 4)) images.push(await fileToDataUrl(f));
+    const body = {
+      identity,
+      name: $("cName").value.trim() || undefined,
+      kind: $("cKind").value,
+      images,
+      platforms: [...document.querySelectorAll("#cPlatforms input:checked")].map(i => i.value),
+    };
+    if (body.kind === "poster") {
+      body.sceneId = $("cScene").value;
+      body.poseId = $("cPose").value;
+    } else {
+      body.outputId = $("cOutput").value;
+      if ($("cPose").value) body.poseId = $("cPose").value;
+    }
+    const data = await api("/api/mas/v6/compose", body);
+    const p = data.poster;
+    $("composeResult").innerHTML = `
+      <div class="row" style="align-items:flex-start">
+        <a href="${p.urls.poster}" target="_blank"><img src="${p.urls.poster}" alt="output"></a>
+        <div>
+          <div class="serial">${p.serial}</div>
+          <div class="meta"><b>${p.kind}</b>${p.outputId ? " · " + p.outputId : ""}${p.sceneId ? " · " + p.sceneId + " / " + p.poseId : ""}<br>
+          status: <b>${p.status}</b> · c2pa: <b>${p.c2pa ? "yes" : "NO"}</b><br>
+          <a href="${p.urls.poster}" target="_blank">framed svg</a> · <a href="${p.urls.raw}" target="_blank">raw jpeg</a></div>
+        </div>
+      </div>`;
+    toast("Composed " + p.serial + " — awaiting approval");
+    await loadPosters();
+  } catch (e) {
+    toast(e.status === 429 ? "Cooldown: " + (e.data.retryAfterMs ? Math.ceil(e.data.retryAfterMs / 1000) + "s left" : e.message) : e.message, true);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Generate output";
+  }
+});
+
+async function loadPosters() {
+  const idFilter = $("fIdentity").value.trim();
+  const data = await api("/api/mas/v6/posters" + (idFilter ? "?identity=" + encodeURIComponent(idFilter) : ""));
+  state.posters = data.posters || [];
+  renderGallery();
+}
+
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+function renderGallery() {
+  const items = state.posters.filter(p => state.filter === "all" || p.status === state.filter);
+  $("galleryCount").textContent = items.length + " of " + state.posters.length;
+  if (!items.length) { $("gallery").innerHTML = '<div class="empty">No outputs here yet — compose one above.</div>'; return; }
+  $("gallery").innerHTML = items.map(p => `
+    <div class="card" data-uid="${p.posterUid}">
+      <a href="${p.urls.poster}" target="_blank"><img class="thumb" src="${p.urls.poster}" loading="lazy"></a>
+      <div class="card-body">
+        <div class="serial">${esc(p.serial)}</div>
+        <div class="badges">
+          <span class="badge b-kind">${esc(p.kind)}</span>
+          <span class="badge b-${p.status}">${esc(p.status.replace("_", " "))}</span>
+          <span class="badge ${p.c2pa ? "b-c2pa" : "b-noc2pa"}">c2pa ${p.c2pa ? "✓" : "✗"}</span>
+        </div>
+        <div class="meta">
+          <b>${esc(p.identity.name)}</b> · ${esc(p.identity.ref)}<br>
+          ${p.outputId ? "output: <b>" + esc(p.outputId) + "</b><br>" : (p.sceneId ? "scene: <b>" + esc(p.sceneId) + "</b> / pose: <b>" + esc(p.poseId) + "</b><br>" : "")}
+          platforms: ${(p.platforms || []).map(esc).join(", ")}<br>
+          model: ${esc(p.model || "—")}${p.degraded ? " (degraded)" : ""}
+          ${p.approvalNote ? "<br>note: " + esc(p.approvalNote) : ""}
+          ${p.verificationUrl ? '<br><a href="' + esc(p.verificationUrl) + '" target="_blank">AssetID verify ↗</a>' : ""}
+        </div>
+        <div class="actions">
+          ${p.status === "pending_approval" ? '<button class="btn-green" data-act="approve">Approve</button><button class="btn-red" data-act="reject">Reject</button>' : ""}
+          ${p.status === "approved" ? '<button class="btn-blue" data-act="release">Release</button>' : ""}
+          ${p.status === "released" && !p.assetId ? '<button class="btn-blue" data-act="release">Retry release</button>' : ""}
+        </div>
+      </div>
+    </div>`).join("");
+}
+
+$("gallery").addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("button[data-act]");
+  if (!btn) return;
+  const uid = btn.closest(".card").dataset.uid;
+  const pass = $("passcode").value.trim();
+  if (!pass) { $("passcode").focus(); return toast("Enter the release passcode (top right) first", true); }
+  const act = btn.dataset.act;
+  btn.disabled = true;
+  try {
+    if (act === "approve" || act === "reject") {
+      const note = prompt(act === "approve" ? "Approval note (optional):" : "Rejection reason (optional):") ?? "";
+      await api("/api/mas/v6/approve", { posterUid: uid, approve: act === "approve", note, passcode: pass });
+      toast(uid + " " + (act === "approve" ? "approved" : "rejected"));
+    } else if (act === "release") {
+      const allowNoC2pa = false;
+      const data = await api("/api/mas/v6/release", { posterUid: uid, passcode: pass, allowNoC2pa });
+      toast("Released — AssetID " + (data.assetId || "registered"));
+    }
+    await loadPosters();
+  } catch (e) {
+    toast(e.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+document.querySelectorAll(".chip").forEach(ch => ch.addEventListener("click", () => {
+  document.querySelectorAll(".chip").forEach(c => c.classList.remove("on"));
+  ch.classList.add("on");
+  state.filter = ch.dataset.f;
+  renderGallery();
+}));
+$("btnRefresh").addEventListener("click", loadPosters);
+$("fIdentity").addEventListener("change", loadPosters);
+
+(async () => {
+  try {
+    await loadLibrary();
+    await loadPosters();
+  } catch (e) {
+    toast("Failed to load: " + e.message, true);
+  }
+})();
+</script>
+</body>
+</html>
