@@ -24,8 +24,8 @@ verify             registry verify page: /verify/<assetId>
 
 | Method | Path | Notes |
 |---|---|---|
-| GET | `/api/mas/v6/library` | 5 scenes, 25 poses, 6 platforms, cooldown, pipeline |
-| POST | `/api/mas/v6/compose` | `{identity, name?, sceneId, poseId, images[1..4 dataURL], platforms[], promptExtra?}` |
+| GET | `/api/mas/v6/library` | 5 scenes, 25 poses, 12 catalog outputs, 6 platforms, cooldown, pipeline |
+| POST | `/api/mas/v6/compose` | `{identity, name?, kind?, sceneId?, poseId?, outputId?, images[1..4 dataURL], platforms?, promptExtra?}` |
 | POST | `/api/mas/v6/approve` | `{posterUid, approve, note?, passcode}` |
 | POST | `/api/mas/v6/release` | `{posterUid, passcode, allowNoC2pa?}` |
 | GET | `/api/mas/v6/posters?identity=` | list (latest 100) |
@@ -39,6 +39,22 @@ verify             registry verify page: /verify/<assetId>
 connect (CONNECT WITH ME) · entrance (MAKE AN ENTRANCE) · exit (MAKE AN EXIT) ·
 loud (MAKE IT LOUD) · personal (MAKE IT PERSONAL) — all SFW, identity-preserving.
 
+## Output catalogs (Priority #8, added 2026-12-04)
+
+`kind` selects the compose lane: `poster` (scene+pose, full poster frame),
+`mockup` (6 product mockups, slim caption frame, default platforms
+locker+shopify), `howto` (6 yoga/instructional stills, slim caption frame,
+default platforms locker+youtube).
+
+Mockups: mockup-tee · mockup-hoodie · mockup-mug · mockup-tote · mockup-cap ·
+mockup-print. How-tos: howto-mountain · howto-downdog · howto-warrior2 ·
+howto-tree · howto-seated-fold · howto-breathwork.
+
+Catalog rows carry `kind` + `output_id` (D1 migration `0005_mas_outputs.sql`);
+`poseId` is optional for catalog outputs. Serials encode the output
+(`OIMO-TEE-…`, `OIMO-WARRIO-…`). Release/register/locker flow is unchanged —
+kind-agnostic.
+
 ## Verification evidence (2026-12-04)
 
 - E2E smoke: compose → approve → release green for posters
@@ -49,6 +65,12 @@ loud (MAKE IT LOUD) · personal (MAKE IT PERSONAL) — all SFW, identity-preserv
   every output (JUMBF `c2pa` box present in generated JPEGs) — the C2PA gate
   passes on all current outputs.
 - Cooldown enforced per identity (`429` with `retryAfterMs` when active).
+- Priority #8 smoke (2026-12-04): catalog lanes green end to end —
+  `76d6cb5ee014546a` (mockup-tee, serial `OIMO-TEE-C9AAC9`, C2PA true,
+  asset `ast_cc39b393ead043db8ead03c8e8a6edb3`, verify page 200, locker copy
+  at `locker/mockup@test.com/…`) released through the passcode gate, and
+  `6c4b4ac528951ee2` (howto-warrior2, serial `OIMO-WARRIO-74DA44`, C2PA
+  true) composed to `pending_approval`. Library lists all 12 outputs.
 
 ## Notes
 

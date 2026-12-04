@@ -160,6 +160,95 @@ export function poseById(id: string): Pose | undefined {
 }
 
 // ---------------------------------------------------------------------------
+// Additional OIMO output catalogs (Priority #8): product mockups + yoga/how-to.
+// Same compose → approve → release pipeline, different prompt + frame style.
+// ---------------------------------------------------------------------------
+
+export type OutputKind = "poster" | "mockup" | "howto";
+
+export interface CatalogOutput {
+  id: string;
+  kind: Exclude<OutputKind, "poster">;
+  title: string;
+  subtitle: string;
+  prompt: string;
+  frame: "poster" | "caption";
+  defaultPlatforms: string[];
+}
+
+const IDENTITY_CORE =
+  "Preserve their face, eyes, bone structure, skin tone, hair, and identity with photographic accuracy. Fully clothed, SFW. Photoreal, no text, no logos, no watermarks.";
+
+export const OUTPUTS: CatalogOutput[] = [
+  // ---- Product mockups: SFW product-adjacent stills for merch / print-on-demand ----
+  {
+    id: "mockup-tee", kind: "mockup", title: "Classic Tee", subtitle: "Heavyweight tee, studio catalog light.",
+    frame: "caption", defaultPlatforms: ["locker", "shopify"],
+    prompt: `Place this exact person wearing a plain heavyweight cotton crew-neck t-shirt, garment crisp and front-facing. Clean studio, soft key light, e-commerce catalog photography. ${IDENTITY_CORE}`,
+  },
+  {
+    id: "mockup-hoodie", kind: "mockup", title: "Premium Hoodie", subtitle: "Lifestyle pullover shot.",
+    frame: "caption", defaultPlatforms: ["locker", "shopify"],
+    prompt: `Place this exact person wearing a plain premium pullover hoodie, relaxed lifestyle street setting, shallow depth of field, golden hour. ${IDENTITY_CORE}`,
+  },
+  {
+    id: "mockup-mug", kind: "mockup", title: "Coffee Mug", subtitle: "Kitchen-table morning scene.",
+    frame: "caption", defaultPlatforms: ["locker", "shopify"],
+    prompt: `Place this exact person at a bright kitchen table holding a plain white ceramic mug toward camera, steam rising, cozy morning light, shelf bokeh behind. ${IDENTITY_CORE}`,
+  },
+  {
+    id: "mockup-tote", kind: "mockup", title: "Canvas Tote", subtitle: "Natural canvas, street style.",
+    frame: "caption", defaultPlatforms: ["locker", "shopify"],
+    prompt: `Place this exact person carrying a natural canvas tote bag on one shoulder, walking a quiet city street, editorial street-style photography. ${IDENTITY_CORE}`,
+  },
+  {
+    id: "mockup-cap", kind: "mockup", title: "Dad Cap", subtitle: "Outdoor casual headwear shot.",
+    frame: "caption", defaultPlatforms: ["locker", "shopify"],
+    prompt: `Place this exact person wearing a plain unstructured six-panel cap, casual outdoor park setting, natural daylight, front three-quarter view. ${IDENTITY_CORE}`,
+  },
+  {
+    id: "mockup-print", kind: "mockup", title: "Framed Print", subtitle: "Gallery wall beside the creator.",
+    frame: "caption", defaultPlatforms: ["locker", "shopify"],
+    prompt: `Place this exact person standing beside a large framed art print on a gallery wall, minimal white cube room, even lighting, art-market lifestyle shot. ${IDENTITY_CORE}`,
+  },
+  // ---- Yoga / how-to: instructional stills from the verified identity ----
+  {
+    id: "howto-mountain", kind: "howto", title: "Mountain Pose", subtitle: "Tadasana alignment baseline.",
+    frame: "caption", defaultPlatforms: ["locker", "youtube"],
+    prompt: `Place this exact person demonstrating mountain pose (tadasana) in a bright yoga studio, full body in frame, side-on camera for alignment clarity, athletic wear, barefoot, mat on wood floor, calm instructional mood. ${IDENTITY_CORE}`,
+  },
+  {
+    id: "howto-downdog", kind: "howto", title: "Downward Dog", subtitle: "Adho mukha svanasana frame.",
+    frame: "caption", defaultPlatforms: ["locker", "youtube"],
+    prompt: `Place this exact person demonstrating downward-facing dog in a bright yoga studio, full body in frame, side camera, athletic wear, mat on wood floor, instructional clarity. ${IDENTITY_CORE}`,
+  },
+  {
+    id: "howto-warrior2", kind: "howto", title: "Warrior II", subtitle: "Virabhadrasana II still.",
+    frame: "caption", defaultPlatforms: ["locker", "youtube"],
+    prompt: `Place this exact person demonstrating warrior II pose in a bright yoga studio, full body in frame, front camera, arms extended, athletic wear, mat on wood floor. ${IDENTITY_CORE}`,
+  },
+  {
+    id: "howto-tree", kind: "howto", title: "Tree Pose", subtitle: "Vrksasana balance study.",
+    frame: "caption", defaultPlatforms: ["locker", "youtube"],
+    prompt: `Place this exact person demonstrating tree pose in a bright yoga studio, full body in frame, front camera, one foot on standing-leg inner thigh, athletic wear, mat on wood floor. ${IDENTITY_CORE}`,
+  },
+  {
+    id: "howto-seated-fold", kind: "howto", title: "Seated Fold", subtitle: "Paschimottanasana frame.",
+    frame: "caption", defaultPlatforms: ["locker", "youtube"],
+    prompt: `Place this exact person demonstrating a seated forward fold in a bright yoga studio, full body in frame, side camera, athletic wear, mat on wood floor, calm instructional mood. ${IDENTITY_CORE}`,
+  },
+  {
+    id: "howto-breathwork", kind: "howto", title: "Breathwork", subtitle: "Seated pranayama close-up.",
+    frame: "caption", defaultPlatforms: ["locker", "youtube"],
+    prompt: `Place this exact person seated cross-legged in a bright studio, hands resting on knees, eyes softly closed, breathwork tutorial close-up, serene instructional mood. ${IDENTITY_CORE}`,
+  },
+];
+
+export function outputById(id: string): CatalogOutput | undefined {
+  return OUTPUTS.find((o) => o.id === id);
+}
+
+// ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
 
@@ -169,9 +258,9 @@ function uid(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-function serialFor(sceneId: string): string {
+function serialFor(prefix: string): string {
   const rand = uid().slice(0, 6).toUpperCase();
-  return `OIMO-${sceneId.toUpperCase().slice(0, 6)}-${rand}`;
+  return `OIMO-${prefix.toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 6)}-${rand}`;
 }
 
 function esc(s: string): string {
@@ -236,6 +325,37 @@ function buildPosterSvg(opts: {
 </svg>`;
 }
 
+/** Slim caption frame for mockup / how-to outputs: a single-line title band
+ *  that keeps the subject dominant and the QR seal small. */
+function buildCaptionSvg(opts: {
+  rawDataUrl: string;
+  title: string;
+  subtitle: string;
+  serial: string;
+  qrSvgInner: string;
+  qrViewBox: string;
+  identityName?: string;
+}): string {
+  const { rawDataUrl, title, subtitle, serial, qrSvgInner, qrViewBox, identityName } = opts;
+  const band = 200;
+  const qrSize = 136;
+  const qrX = POSTER_W - qrSize - 40;
+  const qrY = POSTER_H - qrSize - 32;
+  const nameLine = identityName ? ` · ${esc(identityName)}` : "";
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${POSTER_W}" height="${POSTER_H}" viewBox="0 0 ${POSTER_W} ${POSTER_H}">
+  <image xlink:href="${rawDataUrl}" href="${rawDataUrl}" x="0" y="0" width="${POSTER_W}" height="${POSTER_H}" preserveAspectRatio="xMidYMid slice"/>
+  <rect x="0" y="${POSTER_H - band}" width="${POSTER_W}" height="${band}" fill="#0b0b0f" opacity="0.78"/>
+  <rect x="0" y="${POSTER_H - band}" width="${POSTER_W}" height="3" fill="#e8c874"/>
+  <text x="40" y="${POSTER_H - band + 72}" font-family="Arial Black, Arial, sans-serif" font-size="54" font-weight="900" fill="#f5f0e6" letter-spacing="1">${esc(title)}</text>
+  <text x="40" y="${POSTER_H - band + 118}" font-family="Arial, sans-serif" font-size="26" fill="#c9c2b4">${esc(subtitle)}</text>
+  <text x="40" y="${POSTER_H - band + 158}" font-family="Arial, sans-serif" font-size="21" fill="#8f897c">${esc(serial)}${nameLine} · OIMO · One Identity. Many Outputs.</text>
+  <g transform="translate(${qrX},${qrY})">
+    <rect x="-6" y="-6" width="${qrSize + 12}" height="${qrSize + 12}" rx="8" fill="#f5f0e6"/>
+    <svg width="${qrSize}" height="${qrSize}" viewBox="${qrViewBox}" shape-rendering="crispEdges">${qrSvgInner}</svg>
+  </g>
+</svg>`;
+}
+
 /** Strip the outer <svg> wrapper from the qrcode renderer output so the paths
  *  can be nested inside our poster SVG group, and capture its viewBox so the
  *  nested <svg> scales the modules back up to qrSize. */
@@ -256,6 +376,8 @@ interface PosterRow {
   poster_uid: string;
   identity_ref: string;
   identity_name: string;
+  kind: string;
+  output_id: string | null;
   scene_id: string;
   pose_id: string;
   platforms: string;
@@ -291,6 +413,8 @@ function publicPoster(row: PosterRow) {
   return {
     posterUid: row.poster_uid,
     identity: { ref: row.identity_ref, name: row.identity_name },
+    kind: row.kind,
+    outputId: row.output_id,
     sceneId: row.scene_id,
     poseId: row.pose_id,
     platforms: JSON.parse(row.platforms || "[]"),
@@ -331,6 +455,10 @@ export async function masV6Library(env: MasV6Env) {
     })),
     poses: POSES,
     platforms: PLATFORMS,
+    kinds: ["poster", "mockup", "howto"],
+    outputs: OUTPUTS.map(({ id, kind, title, subtitle, frame, defaultPlatforms }) => ({
+      id, kind, title, subtitle, frame, defaultPlatforms,
+    })),
     pipeline: ["generate", "c2pa-embed", "frame+qr", "approval", "release-approval", "assetid+watermark", "locker", "verify"],
   };
 }
@@ -344,12 +472,53 @@ function badRequest(msg: string): Error {
 export async function masV6Compose(body: any, env: MasV6Env) {
   const identityRef = String(body?.identity || "demo@oimo.local").slice(0, 200);
   const identityName = String(body?.name || identityRef.split("@")[0]).slice(0, 120);
-  const scene = sceneById(String(body?.sceneId || ""));
-  if (!scene) throw badRequest(`Unknown sceneId (one of: ${SCENES.map((s) => s.id).join(", ")})`);
-  const pose = poseById(String(body?.poseId || ""));
-  if (!pose) throw badRequest(`Unknown poseId (one of: ${POSES.map((p) => p.id).join(", ")})`);
 
-  const platformIds: string[] = Array.isArray(body?.platforms) ? body.platforms.map(String) : ["locker"];
+  // Resolve the requested output: poster (scene+pose) or catalog output
+  // (mockup / howto). Everything downstream is kind-agnostic.
+  const kind: OutputKind =
+    body?.kind === "mockup" || body?.kind === "howto" ? body.kind : "poster";
+  let sceneId = "";
+  let poseId = "";
+  let outputId: string | null = null;
+  let basePrompt: string;
+  let frameTitle1: string;
+  let frameTitle2 = "";
+  let frameSubtitle: string;
+  let frameStyle: "poster" | "caption" = "poster";
+  let defaultPlatforms: string[] = ["locker"];
+  let serialPrefix: string;
+
+  if (kind === "poster") {
+    const scene = sceneById(String(body?.sceneId || ""));
+    if (!scene) throw badRequest(`Unknown sceneId (one of: ${SCENES.map((s) => s.id).join(", ")})`);
+    const pose = poseById(String(body?.poseId || ""));
+    if (!pose) throw badRequest(`Unknown poseId (one of: ${POSES.map((p) => p.id).join(", ")})`);
+    sceneId = scene.id;
+    poseId = pose.id;
+    basePrompt = `${scene.prompt}\nPose: ${pose.prompt}.`;
+    frameTitle1 = scene.titleLine1;
+    frameTitle2 = scene.titleLine2;
+    frameSubtitle = scene.subtitle;
+    frameStyle = "poster";
+    serialPrefix = scene.id;
+  } else {
+    const out = outputById(String(body?.outputId || ""));
+    if (!out || out.kind !== kind) {
+      throw badRequest(`Unknown outputId for kind '${kind}' (one of: ${OUTPUTS.filter((o) => o.kind === kind).map((o) => o.id).join(", ")})`);
+    }
+    outputId = out.id;
+    const pose = body?.poseId ? poseById(String(body.poseId)) : undefined;
+    if (body?.poseId && !pose) throw badRequest(`Unknown poseId (one of: ${POSES.map((p) => p.id).join(", ")})`);
+    basePrompt = pose ? `${out.prompt}\nPose: ${pose.prompt}.` : out.prompt;
+    poseId = pose?.id || "";
+    frameTitle1 = out.title;
+    frameSubtitle = out.subtitle;
+    frameStyle = out.frame;
+    defaultPlatforms = out.defaultPlatforms;
+    serialPrefix = out.id.replace(/^(mockup|howto)-/, "");
+  }
+
+  const platformIds: string[] = Array.isArray(body?.platforms) ? body.platforms.map(String) : defaultPlatforms;
   const platforms = platformIds.filter((p) => PLATFORM_IDS.has(p));
   if (platforms.length === 0) platforms.push("locker");
 
@@ -378,7 +547,7 @@ export async function masV6Compose(body: any, env: MasV6Env) {
   }
 
   const extra = typeof body?.promptExtra === "string" ? ` ${body.promptExtra.slice(0, 500)}` : "";
-  const prompt = `${scene.prompt}\nPose: ${pose.prompt}.${extra}`;
+  const prompt = `${basePrompt}${extra}`;
 
   const { imageDataUrl, model, degraded } = await editWithRefs(prompt, images, env);
 
@@ -394,7 +563,7 @@ export async function masV6Compose(body: any, env: MasV6Env) {
   const c2paPresent = containsC2pa(bytes) ? 1 : 0;
 
   const posterUid = uid();
-  const serial = serialFor(scene.id);
+  const serial = serialFor(serialPrefix);
   const keys = r2Keys(posterUid);
 
   // QR seal points at this poster's public verify/package URL.
@@ -406,34 +575,45 @@ export async function masV6Compose(body: any, env: MasV6Env) {
     width: 240,
   });
   const qr = qrInner(qrSvg);
-  const posterSvg = buildPosterSvg({
-    rawDataUrl: imageDataUrl,
-    scene,
-    serial,
-    qrSvgInner: qr.inner,
-    qrViewBox: qr.viewBox,
-    qrSize: 240,
-    identityName,
-  });
+  const posterSvg =
+    frameStyle === "caption"
+      ? buildCaptionSvg({
+          rawDataUrl: imageDataUrl,
+          title: frameTitle1,
+          subtitle: frameSubtitle,
+          serial,
+          qrSvgInner: qr.inner,
+          qrViewBox: qr.viewBox,
+          identityName,
+        })
+      : buildPosterSvg({
+          rawDataUrl: imageDataUrl,
+          scene: { titleLine1: frameTitle1, titleLine2: frameTitle2, subtitle: frameSubtitle } as Scene,
+          serial,
+          qrSvgInner: qr.inner,
+          qrViewBox: qr.viewBox,
+          qrSize: 240,
+          identityName,
+        });
 
   await env.MEDIA_LOCKER.put(keys.raw, bytes, { httpMetadata: { contentType: mime } });
   await env.MEDIA_LOCKER.put(keys.poster, posterSvg, { httpMetadata: { contentType: "image/svg+xml" } });
   await env.MEDIA_LOCKER.put(keys.qr, qrSvg, { httpMetadata: { contentType: "image/svg+xml" } });
   await env.MEDIA_LOCKER.put(
     keys.meta,
-    JSON.stringify({ posterUid, serial, sceneId: scene.id, poseId: pose.id, sha256, c2pa: Boolean(c2paPresent), model, degraded: degraded ?? null, identityRef, identityName, platforms }, null, 2),
+    JSON.stringify({ posterUid, serial, kind, outputId, sceneId, poseId, sha256, c2pa: Boolean(c2paPresent), model, degraded: degraded ?? null, identityRef, identityName, platforms }, null, 2),
     { httpMetadata: { contentType: "application/json" } }
   );
 
   const cooldownUntil = new Date(Date.now() + MAS_V6_COOLDOWN_MS).toISOString();
   await env.IDENTITY_DB.prepare(
     `INSERT INTO mas_posters
-       (poster_uid, identity_ref, identity_name, scene_id, pose_id, platforms, prompt, model, degraded,
+       (poster_uid, identity_ref, identity_name, kind, output_id, scene_id, pose_id, platforms, prompt, model, degraded,
         status, serial, sha256, c2pa_present, r2_raw_key, r2_poster_key, r2_qr_key, cooldown_until)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_approval', ?, ?, ?, ?, ?, ?, ?)`
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_approval', ?, ?, ?, ?, ?, ?, ?)`
   )
     .bind(
-      posterUid, identityRef, identityName, scene.id, pose.id, JSON.stringify(platforms),
+      posterUid, identityRef, identityName, kind, outputId, sceneId, poseId, JSON.stringify(platforms),
       prompt, model, degraded ?? null, serial, sha256, c2paPresent,
       keys.raw, keys.poster, keys.qr, cooldownUntil
     )
@@ -490,7 +670,10 @@ export async function masV6Release(body: any, env: MasV6Env) {
   const rawBytes = await rawObj.arrayBuffer();
   const fd = new FormData();
   fd.set("file", new Blob([rawBytes], { type: rawObj.httpMetadata?.contentType || "image/jpeg" }), `${row.serial}.jpg`);
-  fd.set("title", `OIMO MAS poster ${row.serial} (${row.scene_id} / ${row.pose_id})`);
+  const outputLabel = row.kind === "poster"
+    ? `${row.scene_id} / ${row.pose_id}`
+    : (row.output_id || row.kind);
+  fd.set("title", `OIMO MAS ${row.kind} ${row.serial} (${outputLabel})`);
   fd.set("creator", row.identity_name || row.identity_ref);
   fd.set("email", row.identity_ref);
   fd.set("licenseCode", "COMMERCIAL"); // registry vocabulary: ARR | CC-BY-4.0 | COMMERCIAL
@@ -518,7 +701,7 @@ export async function masV6Release(body: any, env: MasV6Env) {
       await env.IDENTITY_DB.prepare(
         "INSERT INTO protected_outputs (identity_id, asset_id, sha256, title, mime_type, verification_url) VALUES (?, ?, ?, ?, ?, ?)"
       )
-        .bind(ident.id, assetId, row.sha256, `OIMO MAS poster ${row.serial}`, "image/jpeg", verificationUrl)
+        .bind(ident.id, assetId, row.sha256, `OIMO MAS ${row.kind} ${row.serial}`, "image/jpeg", verificationUrl)
         .run();
     }
   } catch {
