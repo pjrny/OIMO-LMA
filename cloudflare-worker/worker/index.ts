@@ -12,6 +12,9 @@
 import { odooExecuteKw, getOdooInstance, odooMcpTool, isOdooAuthError } from "./odoo";
 import { runCloudLLM, xaiKey } from "./llm";
 import { editWithRefs, validateImagineInput } from "./mas";
+import {
+  masV6Library, masV6Compose, masV6Approve, masV6Release, masV6List, masV6Artifact,
+} from "./masv6";
 import { assetIdProxy, assetIdBase } from "./assetid";
 import {
   LADDER, ladderPublic, enrollIdentity, identityStatus, submitEvidence,
@@ -353,6 +356,58 @@ export default {
           xai_configured: Boolean(xaiKey(env)),
           imagine_model: env.XAI_IMAGINE_MODEL || "grok-imagine-image-2.0",
         });
+      }
+
+      // 5b-V6. MAS V6 poster studio — scene/pose library, compose with the
+      // "Connect With Me" QR frame, approval workflow, release approval,
+      // AssetID registration and Media Locker archival.
+      if (path === "/api/mas/v6/library" && method === "GET") {
+        return jsonResponse(await masV6Library(env));
+      }
+      if (path === "/api/mas/v6/compose" && method === "POST") {
+        try {
+          return jsonResponse(await masV6Compose(await request.json(), env));
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message, retryAfterMs: err.retryAfterMs ?? null }, err.status || 500);
+        }
+      }
+      if (path === "/api/mas/v6/approve" && method === "POST") {
+        try {
+          return jsonResponse(await masV6Approve(await request.json(), env));
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message }, err.status || 400);
+        }
+      }
+      if (path === "/api/mas/v6/release" && method === "POST") {
+        try {
+          return jsonResponse(await masV6Release(await request.json(), env));
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message }, err.status || 400);
+        }
+      }
+      if (path === "/api/mas/v6/posters" && method === "GET") {
+        try {
+          return jsonResponse(await masV6List(env, url.searchParams.get("identity")));
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message }, 500);
+        }
+      }
+      {
+        const art = path.match(/^\/api\/mas\/v6\/poster\/([a-f0-9]{16})\/(raw|poster\.svg|qr\.svg)$/);
+        if (art && method === "GET") {
+          return masV6Artifact(art[1], art[2], env);
+        }
+        const meta = path.match(/^\/api\/mas\/v6\/poster\/([a-f0-9]{16})$/);
+        if (meta && method === "GET") {
+          try {
+            const listed = await masV6List(env);
+            const found = (listed as any).posters.find((p: any) => p.posterUid === meta[1]);
+            if (!found) return jsonResponse({ ok: false, error: "Poster not found" }, 404);
+            return jsonResponse({ ok: true, poster: found });
+          } catch (err: any) {
+            return jsonResponse({ ok: false, error: err.message }, 500);
+          }
+        }
       }
 
       // 5c. AssetID Protocol proxy — registry + identification live on the 0adf
