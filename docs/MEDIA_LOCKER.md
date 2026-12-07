@@ -22,6 +22,27 @@ sha256 + AssetID passport + per-asset watermark id.
 | POST | `/api/odoo/onboard-identity` | `{name, email, role}` — ERP partner (find-or-create), optional employee/journal (skipped with warning if module missing), dedicated `vip-<slug>` Discuss channel (find-or-create). Idempotent. |
 | POST | `/api/odoo/grant-fan-access` | `{creatorName, courseTitle?, fanName, fanEmail}` — the paywall's Odoo side: subscriber partner on ERP + Discuss channel membership; partner on locker + `slide.channel.partner` course enrollment. Idempotent. Called by the payment webhook after Stripe/Authorize.net/crypto confirmation. |
 | POST | `/api/odoo/record-transaction` | Royalty split math (30% affiliate / 3% T1 / 1% T2 / 6.5% gateway). Journal-entry persistence pending. |
+| POST | `/api/pay/intent` | `{creatorName, courseTitle?, fanName, fanEmail}` — crypto-lane payment intent (row in `payment_intents`, returns address + memo + QR). |
+| GET | `/api/pay/intent/:id` (+ `/qr.svg`) | intent status / payment QR. |
+| POST | `/api/pay/confirm` | `{intentId, txHash}` — demo verify (format check; chain indexer plugs in here) → `grant-fan-access` → `granted`. |
+
+## Fan payment demo (built 2026-12-06)
+
+`GET /pay` is the fan-facing page: creator/course prefilled via query
+params, fan details, payment instructions (address + memo + QR once
+`CRYPTO_PAY_ADDRESS` is set — until then explicit demo mode), tx-hash
+submission, and the unlocked state showing the Odoo grant. D1 migration
+`0006_payment_intents.sql` records the full lifecycle
+(awaiting_tx → confirmed → granted). `CRYPTO_PAY_ADDRESS`, `CRYPTO_PAY_DENOM`
+(default ATOM) and `CRYPTO_PAY_AMOUNT` (default 10) are env vars — the owner
+can set the real collection address without a redeploy, and the demo verify
+can be swapped for a chain-indexer poll (match incoming transfer by amount +
+memo) behind the same `/api/pay/confirm` endpoint.
+
+Verified 2026-12-06: intent `pay_35bf960ae11caa48` (demo mode, memo
+`DEMOCREATO/35BF960A`) → QR 200 → confirm with hex tx → status `granted`,
+fan partner 13 + Discuss channel 4 + course enrollment 10 created on Odoo.
+Bad tx hash rejected (400); idempotent replay returns `alreadyGranted`.
 
 ## Phase mapping (asked 2026-12-06)
 

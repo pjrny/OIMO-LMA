@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OIMO — Unlock Creator Access</title>
+<style>
+  :root {
+    --bg: #0b0b0f; --panel: #14141b; --panel2: #1b1b24; --line: #2a2a36;
+    --gold: #e8c874; --cream: #f5f0e6; --muted: #8f897c; --text: #c9c2b4; --green: #7ec97e; --red: #e07a7a;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: var(--bg); color: var(--text); font-family: Arial, Helvetica, sans-serif; min-height: 100vh; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 30px 18px 60px; }
+  .brand h1 { font-family: "Arial Black", Arial, sans-serif; color: var(--cream); font-size: 26px; letter-spacing: 2px; }
+  .brand h1 span { color: var(--gold); }
+  .brand p { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  header { border-bottom: 1px solid var(--line); padding-bottom: 16px; margin-bottom: 22px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px; margin-bottom: 18px; }
+  .panel h2 { font-family: "Arial Black", Arial, sans-serif; color: var(--cream); font-size: 16px; letter-spacing: 1px; margin-bottom: 14px; }
+  label { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; margin: 12px 0 5px; }
+  input { width: 100%; background: var(--panel2); border: 1px solid var(--line); color: var(--cream);
+    border-radius: 6px; padding: 10px 12px; font-size: 14px; outline: none; }
+  input:focus { border-color: var(--gold); }
+  button { cursor: pointer; border: none; border-radius: 6px; padding: 11px 18px; font-weight: 700; font-size: 14px;
+    letter-spacing: .4px; background: var(--gold); color: #141005; margin-top: 16px; width: 100%; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  button:hover:not(:disabled) { filter: brightness(1.15); }
+  .addr { word-break: break-all; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px;
+    padding: 12px; font-family: Consolas, monospace; font-size: 13px; color: var(--cream); margin-top: 6px; }
+  .memo { font-family: Consolas, monospace; color: var(--gold); }
+  .qr { text-align: center; margin: 14px 0; }
+  .qr img, .qr svg { width: 200px; height: 200px; }
+  .amount { font-size: 26px; font-family: "Arial Black", Arial, sans-serif; color: var(--cream); }
+  .amount small { color: var(--muted); font-size: 13px; font-family: Arial, sans-serif; }
+  .unlocked { border-color: var(--green); }
+  .unlocked h2 { color: var(--green); }
+  .status { font-size: 13px; padding: 8px 12px; border-radius: 6px; margin-top: 10px; border: 1px solid var(--line); }
+  .s-wait { color: var(--gold); border-color: #5c4d22; }
+  .s-ok { color: var(--green); border-color: #2c5c2c; }
+  .s-err { color: var(--red); border-color: #5c2c2c; }
+  .meta { font-size: 12px; color: var(--muted); line-height: 1.7; margin-top: 10px; }
+  .meta b { color: var(--text); }
+  .demo-flag { display: inline-block; font-size: 10px; font-weight: 700; letter-spacing: 1px; color: var(--gold);
+    border: 1px solid #5c4d22; border-radius: 20px; padding: 3px 10px; margin-left: 8px; vertical-align: 2px; }
+  .hidden { display: none; }
+  .hint { font-size: 12px; color: var(--muted); margin-top: 12px; line-height: 1.6; }
+  a { color: var(--gold); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>OIMO <span>·</span> CREATOR ACCESS</h1>
+      <p>Pay the creator directly — unlock their media locker, course, and private channel.</p>
+    </div>
+  </header>
+
+  <section class="panel" id="step1">
+    <h2>Who are you unlocking?</h2>
+    <label>Creator</label>
+    <input type="text" id="creator" placeholder="Creator name" value="">
+    <label>Course / collection (optional)</label>
+    <input type="text" id="course" placeholder="e.g. Yoga Basics">
+    <label>Your name</label>
+    <input type="text" id="fanName" placeholder="Your name">
+    <label>Your email (access is bound to it)</label>
+    <input type="email" id="fanEmail" placeholder="you@example.com">
+    <button id="btnIntent">Continue to payment</button>
+  </section>
+
+  <section class="panel hidden" id="step2">
+    <h2>Send payment <span class="demo-flag" id="demoFlag">DEMO</span></h2>
+    <div class="amount"><span id="payAmount"></span> <small id="payDenom"></small></div>
+    <label>Send exactly to this address</label>
+    <div class="addr" id="payAddress"></div>
+    <label>Memo / reference (required, copy exactly)</label>
+    <div class="addr memo" id="payMemo"></div>
+    <div class="qr" id="qrBox"></div>
+    <label>Transaction hash after sending</label>
+    <input type="text" id="txHash" placeholder="paste the tx hash">
+    <button id="btnConfirm">I sent it — unlock access</button>
+    <div class="hint">Demo mode: any well-formed tx hash unlocks. Real chain verification plugs into the same button.</div>
+  </section>
+
+  <section class="panel unlocked hidden" id="step3">
+    <h2>✓ Access unlocked</h2>
+    <div class="status s-ok" id="finalStatus"></div>
+    <div class="meta" id="finalMeta"></div>
+    <div class="hint">Check your email for the Odoo portal invite (course + Discuss channel are already attached to your partner record).</div>
+  </section>
+
+  <div class="status s-err hidden" id="errBox"></div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+$("creator").value = q.get("creator") || "";
+$("course").value = q.get("course") || "";
+let intent = null;
+
+function err(msg) { const e = $("errBox"); e.textContent = msg; e.className = "status s-err"; e.classList.remove("hidden"); }
+function clearErr() { $("errBox").classList.add("hidden"); }
+function show(id) { ["step1","step2","step3"].forEach(s => $(s).classList.add("hidden")); $(id).classList.remove("hidden"); }
+
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : undefined);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+  return data;
+}
+
+$("btnIntent").addEventListener("click", async () => {
+  clearErr();
+  const btn = $("btnIntent");
+  btn.disabled = true; btn.textContent = "Creating payment…";
+  try {
+    const data = await api("/api/pay/intent", {
+      creatorName: $("creator").value.trim(),
+      courseTitle: $("course").value.trim() || undefined,
+      fanName: $("fanName").value.trim(),
+      fanEmail: $("fanEmail").value.trim(),
+    });
+    intent = data.intent;
+    const p = intent.pay;
+    $("payAmount").textContent = p.amount;
+    $("payDenom").textContent = p.denom;
+    $("payAddress").textContent = p.address || "(address not configured — demo mode)";
+    $("payMemo").textContent = p.memo;
+    $("demoFlag").style.display = p.demo ? "inline-block" : "none";
+    if (p.address) {
+      $("qrBox").innerHTML = '<img src="/api/pay/intent/' + intent.intentId + '/qr.svg" alt="payment QR">';
+    }
+    show("step2");
+  } catch (e) { err(e.message); }
+  finally { btn.disabled = false; btn.textContent = "Continue to payment"; }
+});
+
+$("btnConfirm").addEventListener("click", async () => {
+  clearErr();
+  const btn = $("btnConfirm");
+  btn.disabled = true; btn.textContent = "Verifying…";
+  try {
+    const data = await api("/api/pay/confirm", { intentId: intent.intentId, txHash: $("txHash").value.trim() });
+    const g = data.grant || {};
+    $("finalStatus").textContent = "Payment " + (data.intent.txHash || "").slice(0, 16) + "… confirmed — Odoo access granted.";
+    $("finalMeta").innerHTML =
+      "Discuss channel: <b>" + (g.discussChannelId ? "member of channel #" + g.discussChannelId : "pending creator onboarding") + "</b><br>" +
+      "Course: <b>" + (g.courseChannelId ? "enrolled in course #" + g.courseChannelId : "not found") + "</b>" +
+      (g.enrollmentId ? " (enrollment #" + g.enrollmentId + ")" : "") + "<br>" +
+      "Fan partner: <b>#" + (g.fanPartnerId || "—") + "</b>";
+    show("step3");
+  } catch (e) { err(e.message); }
+  finally { btn.disabled = false; btn.textContent = "I sent it — unlock access"; }
+});
+</script>
+</body>
+</html>

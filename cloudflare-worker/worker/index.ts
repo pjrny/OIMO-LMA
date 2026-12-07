@@ -32,6 +32,9 @@ import { dispatchGpuTask } from "./gpu";
 import { renderTerminalUI } from "./ui";
 import deckHtml from "./deck.html";
 import masV6DashboardHtml from "./masv6-dashboard.html";
+import fanPayHtml from "./fan-pay.html";
+import { createIntent, confirmIntent, getIntent, payConfig } from "./fanpay";
+import QRCode from "qrcode";
 
 export interface Env {
   MEDIA_LOCKER: R2Bucket;
@@ -52,6 +55,10 @@ export interface Env {
   XAI_IMAGINE_MODEL?: string;
   // AssetID Protocol registry (deployed on the 0adf Cloudflare account)
   ASSETID_PROTOCOL_URL?: string;
+  // Crypto payment lane (fan paywall demo): collection address + price
+  CRYPTO_PAY_ADDRESS?: string;
+  CRYPTO_PAY_DENOM?: string;
+  CRYPTO_PAY_AMOUNT?: string;
   // ERP Odoo instance (xxxooo.odoo.com)
   XXXOOO_ODOO_URL: string;
   XXXOOO_ODOO_DB: string;
@@ -138,6 +145,50 @@ export default {
         return new Response(masV6DashboardHtml, {
           headers: { "Content-Type": "text/html;charset=UTF-8", ...corsHeaders },
         });
+      }
+
+      // 0d. Fan payment page — crypto lane demo (intent -> send -> unlock).
+      if ((path === "/pay" || path === "/pay/") && method === "GET") {
+        return new Response(fanPayHtml, {
+          headers: { "Content-Type": "text/html;charset=UTF-8", ...corsHeaders },
+        });
+      }
+
+      // 0e. Payment lane API (crypto demo; Stripe/Authorize.net reuse payment_intents later).
+      if (path === "/api/pay/config" && method === "GET") {
+        return jsonResponse({ ok: true, ...payConfig(env) });
+      }
+      if (path === "/api/pay/intent" && method === "POST") {
+        try {
+          return jsonResponse(await createIntent(await request.json(), env));
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message }, err.status || 400);
+        }
+      }
+      {
+        const pq = path.match(/^\/api\/pay\/intent\/(pay_[a-f0-9]{16})(\/qr\.svg)?$/);
+        if (pq && method === "GET") {
+          try {
+            if (pq[2]) {
+              const { intent } = await getIntent(pq[1], env);
+              const uri = intent.pay.address
+                ? `${intent.pay.denom.toLowerCase()}:${intent.pay.address}?amount=${intent.pay.amount}&memo=${encodeURIComponent(intent.pay.memo)}`
+                : `OIMO-DEMO ${intent.pay.denom} ${intent.pay.amount} memo=${intent.pay.memo}`;
+              const svg = await QRCode.toString(uri, { type: "svg", margin: 1, width: 240 });
+              return new Response(svg, { headers: { "Content-Type": "image/svg+xml", ...corsHeaders } });
+            }
+            return jsonResponse(await getIntent(pq[1], env));
+          } catch (err: any) {
+            return jsonResponse({ ok: false, error: err.message }, err.status || 404);
+          }
+        }
+      }
+      if (path === "/api/pay/confirm" && method === "POST") {
+        try {
+          return jsonResponse(await confirmIntent(await request.json(), env));
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message }, err.status || 400);
+        }
       }
 
       // 1. Health & Configuration Check
