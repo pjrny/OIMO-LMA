@@ -10,6 +10,7 @@
  */
 
 import { odooExecuteKw, getOdooInstance, odooMcpTool, isOdooAuthError } from "./odoo";
+import { assetIdRegisterEndpoint, syncMediaAndCourse, grantFanAccess } from "./locker";
 import { runCloudLLM, xaiKey } from "./llm";
 import { editWithRefs, validateImagineInput } from "./mas";
 import {
@@ -195,6 +196,7 @@ export default {
           const { baseUrl, db, uid, apiKey } = getOdooInstance("erp", env);
           const cleanCode = (identityCode || name.slice(0, 4)).toUpperCase().replace(/[^A-Z0-9]/g, "");
           const results: Record<string, unknown> = {};
+          const warnings: string[] = [];
           // A. Create Company Partner if Agency
           let parentCompanyPartnerId = agencyCompanyId;
           if (role === "agency") {
@@ -209,49 +211,68 @@ export default {
             ]);
             results.companyPartnerId = parentCompanyPartnerId;
           }
-          // B. Create Customer Partner (for Subscribers, Basic Visitors, and Creators)
-          const customerPartnerId = await odooExecuteKw(baseUrl, db, uid, apiKey, "res.partner", "create", [
-            {
-              name,
-              email,
-              is_company: false,
-              parent_id: parentCompanyPartnerId || false,
-              customer_rank: 1,
-              comment: `OIMO Role: ${role}`,
-            },
+          // B. Customer Partner — find-or-create by email so retries are idempotent
+          const existing = await odooExecuteKw(baseUrl, db, uid, apiKey, "res.partner", "search", [
+            [["email", "=", email]],
           ]);
-          results.customerPartnerId = customerPartnerId;
-          // C. If Creator or Agency, create Employee record, Dedicated Accounting Journal, and Discuss Channel
-          if (role === "creator" || role === "agency") {
-            // Create HR Employee (Creators who earn money)
-            const employeeId = await odooExecuteKw(baseUrl, db, uid, apiKey, "hr.employee", "create", [
+          let customerPartnerId: number;
+          if (Array.isArray(existing) && existing.length) {
+            customerPartnerId = existing[0];
+            results.customerPartnerId = customerPartnerId;
+            results.partnerReused = true;
+          } else {
+            customerPartnerId = await odooExecuteKw(baseUrl, db, uid, apiKey, "res.partner", "create", [
               {
                 name,
-                work_email: email,
-                work_contact_id: customerPartnerId,
+                email,
+                is_company: false,
+                parent_id: parentCompanyPartnerId || false,
+                customer_rank: 1,
+                comment: `OIMO Role: ${role}`,
               },
             ]);
-            results.employeeId = employeeId;
-            // Create Dedicated Accounting Journal per Identity
-            const journalId = await odooExecuteKw(baseUrl, db, uid, apiKey, "account.journal", "create", [
-              {
-                name: `OIMO Identity Ledger - ${name}`,
-                code: `OI${cleanCode.slice(0, 3)}`,
-                type: "general",
-              },
-            ]);
-            results.journalId = journalId;
-            // Create Dedicated Discuss Channel per Creator/Identity
-            const discussChannelId = await odooExecuteKw(baseUrl, db, uid, apiKey, "discuss.channel", "create", [
-              {
-                name: `vip-${name.toLowerCase().replace(/[^a-z0-9]/g, "-")}`,
-                description: `Dedicated OIMO Fan & Media Locker Channel for ${name}`,
-                channel_type: "channel",
-              },
-            ]);
-            results.discussChannelId = discussChannelId;
+            results.customerPartnerId = customerPartnerId;
           }
-          return jsonResponse({ ok: true, identity: name, role, odooRecords: results });
+          // C. Creator/Agency extras — each optional; missing modules (hr, accounting)
+          //    must not block onboarding of the partner + discuss channel.
+          if (role === "creator" || role === "agency") {
+            try {
+              results.employeeId = await odooExecuteKw(baseUrl, db, uid, apiKey, "hr.employee", "create", [
+                { name, work_email: email, work_contact_id: customerPartnerId },
+              ]);
+            } catch (e: any) {
+              warnings.push(`hr.employee skipped: ${e.message?.slice(0, 120)}`);
+            }
+            try {
+              results.journalId = await odooExecuteKw(baseUrl, db, uid, apiKey, "account.journal", "create", [
+                { name: `OIMO Identity Ledger - ${name}`, code: `OI${cleanCode.slice(0, 3)}`, type: "general" },
+              ]);
+            } catch (e: any) {
+              warnings.push(`account.journal skipped: ${e.message?.slice(0, 120)}`);
+            }
+            // Dedicated Discuss Channel — find-or-create by name
+            const slug = name.toLowerCase().replace(/[^a-z0-9]/g, "-");
+            try {
+              const chans = await odooExecuteKw(baseUrl, db, uid, apiKey, "discuss.channel", "search", [
+                [["name", "=", `vip-${slug}`]],
+              ]);
+              if (Array.isArray(chans) && chans.length) {
+                results.discussChannelId = chans[0];
+                results.discussChannelReused = true;
+              } else {
+                results.discussChannelId = await odooExecuteKw(baseUrl, db, uid, apiKey, "discuss.channel", "create", [
+                  {
+                    name: `vip-${slug}`,
+                    description: `Dedicated OIMO Fan & Media Locker Channel for ${name}`,
+                    channel_type: "channel",
+                  },
+                ]);
+              }
+            } catch (e: any) {
+              warnings.push(`discuss.channel skipped: ${e.message?.slice(0, 120)}`);
+            }
+          }
+          return jsonResponse({ ok: true, identity: name, role, odooRecords: results, warnings });
         } catch (err: any) {
           return jsonResponse({ ok: false, error: err.message }, 500);
         }
@@ -286,63 +307,34 @@ export default {
         }
       }
 
-      // 5. Upload Video to Media Locker & Sync Google Drive Course on xoxo.odoo.com
+      // 5. Upload Video to Media Locker & Sync Google Drive Course on xoxo.odoo.com.
+      //    Every uploaded file is AssetID-registered BEFORE it reaches Odoo (locker.ts).
       if (path === "/api/locker/sync-media-and-course" && method === "POST") {
         try {
-          const {
-            identityName,
-            fileName,
-            fileBase64,
-            googleDriveCourseTitle,
-            googleDriveUrl,
-          } = (await request.json()) as any;
-          const { baseUrl, db, uid, apiKey } = getOdooInstance("locker", env);
-          const output: Record<string, unknown> = {};
-          // A. Upload Video/Image to xoxo.odoo.com Media Locker (ir.attachment) and Cloudflare R2
-          if (fileBase64 && fileName) {
-            const cleanBase64 = fileBase64.replace(/^data:[^;]+;base64,/, "");
-            const attachmentId = await odooExecuteKw(baseUrl, db, uid, apiKey, "ir.attachment", "create", [
-              {
-                name: `${identityName}_${fileName}`,
-                datas: cleanBase64,
-                public: false,
-                description: `OIMO Media Locker Upload for ${identityName}`,
-              },
-            ]);
-            output.xoxoAttachmentId = attachmentId;
-            if (env.MEDIA_LOCKER) {
-              const binary = Uint8Array.from(atob(cleanBase64), (c) => c.charCodeAt(0));
-              const r2Key = `locker/${identityName.toLowerCase().replace(/\s+/g, "-")}/${Date.now()}-${fileName}`;
-              await env.MEDIA_LOCKER.put(r2Key, binary);
-              output.r2Key = r2Key;
-            }
-          }
-          // B. Create Course & Link Google Drive Video URL per Identity/Avatar on xoxo.odoo.com
-          if (googleDriveCourseTitle && googleDriveUrl) {
-            const channelId = await odooExecuteKw(baseUrl, db, uid, apiKey, "slide.channel", "create", [
-              {
-                name: `${identityName} — ${googleDriveCourseTitle}`,
-                channel_type: "training",
-                enroll: "invite",
-                description: `Exclusive Avatar Course for ${identityName}`,
-              },
-            ]);
-            const slideId = await odooExecuteKw(baseUrl, db, uid, apiKey, "slide.slide", "create", [
-              {
-                name: googleDriveCourseTitle,
-                channel_id: channelId,
-                slide_category: "video",
-                url: googleDriveUrl,
-                is_published: true,
-              },
-            ]);
-            output.courseChannelId = channelId;
-            output.courseSlideId = slideId;
-            output.googleDriveUrl = googleDriveUrl;
-          }
-          return jsonResponse({ ok: true, identityName, xoxoSync: output });
+          return jsonResponse(await syncMediaAndCourse(await request.json(), env));
         } catch (err: any) {
-          return jsonResponse({ ok: false, error: err.message }, 500);
+          return jsonResponse({ ok: false, error: err.message }, err.status || 500);
+        }
+      }
+
+      // 5a. AssetID register — multipart upload of ANY creator file (video incl.):
+      //     sha256 -> AssetID registry -> public verify page -> R2 mirror.
+      if (path === "/api/assetid/register" && method === "POST") {
+        try {
+          return jsonResponse(await assetIdRegisterEndpoint(request, env));
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message }, err.status || 500);
+        }
+      }
+
+      // 5b. Fan access grant — the paywall's Odoo side. Called by the payment
+      //     webhook (Stripe test / Authorize.net sandbox / crypto) after a
+      //     confirmed fan payment. No payment verification yet: demo-grade.
+      if (path === "/api/odoo/grant-fan-access" && method === "POST") {
+        try {
+          return jsonResponse(await grantFanAccess(await request.json(), env));
+        } catch (err: any) {
+          return jsonResponse({ ok: false, error: err.message }, err.status || 500);
         }
       }
 
